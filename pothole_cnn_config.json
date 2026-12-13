@@ -1,6 +1,6 @@
 {
   "model": "CNN transfer learning",
-  "threshold": 0.89,
+  "threshold": 0.51,
   "img_size": 224,
   "labels": [
     "normal",

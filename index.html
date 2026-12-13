@@ -335,9 +335,10 @@ header p {
       <div class="opsi">
         <span>Periksa satu frame tiap</span>
         <select id="langkah">
+          <option value="0.2" selected>0,2 detik</option>
           <option value="0.25">0,25 detik</option>
           <option value="0.5">0,5 detik</option>
-          <option value="1" selected>1 detik</option>
+          <option value="1">1 detik</option>
           <option value="2">2 detik</option>
         </select>
         <button class="sekunder" id="gantiV" hidden>Ganti video</button>
@@ -370,9 +371,13 @@ header p {
 
 <script>
 const SIZE = 224;
-const ROI_ATAS = 0.45;   // batas atas area jalan (0 = paling atas)
-const ROI_BAWAH = 0.75;  // batas bawah area jalan (1 = paling bawah)
-const MAKS_FRAME = 300;
+// area jalan yang diperiksa: [kiri, atas, kanan, bawah] sebagai pecahan frame
+const KOTAK = [
+  [0, 0.45, 1, 0.75],
+  [0.1, 0.55, 0.9, 0.9],
+  [0.1, 0.55, 0.9, 0.72],
+];
+const MAKS_FRAME = 600;
 let THRESHOLD = 0.89;
 let session = null;
 let imgEl = null;
@@ -433,16 +438,16 @@ function jet(x) {
   return [r, g, b];
 }
 
-function preprocess(sumber) {
+function preprocess(sumber, kotak) {
   const c = document.createElement("canvas");
   c.width = SIZE;
   c.height = SIZE;
   const ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = true;
-  if (sumber instanceof HTMLVideoElement) {
-    // hanya area jalan: buang langit dan kap mobil
+  if (kotak) {
     const W = sumber.videoWidth, H = sumber.videoHeight;
-    ctx.drawImage(sumber, 0, H * ROI_ATAS, W, H * (ROI_BAWAH - ROI_ATAS), 0, 0, SIZE, SIZE);
+    const [a, b, c2, d] = kotak;
+    ctx.drawImage(sumber, W * a, H * b, W * (c2 - a), H * (d - b), 0, 0, SIZE, SIZE);
   } else {
     ctx.drawImage(sumber, 0, 0, SIZE, SIZE);
   }
@@ -454,6 +459,16 @@ function preprocess(sumber) {
     data[i * 3 + 2] = px[i * 4 + 2] / 255;
   }
   return new ort.Tensor("float32", data, [1, SIZE, SIZE, 3]);
+}
+
+// skor satu frame = skor tertinggi dari semua area
+async function nilaiVideo(v) {
+  let p = 0;
+  for (const kotak of KOTAK) {
+    const out = await session.run({ input: preprocess(v, kotak) });
+    p = Math.max(p, out.prob.data[0]);
+  }
+  return p;
 }
 
 function gambarHeatmap(img, cam, h, w) {
@@ -632,8 +647,7 @@ async function analisisVideo() {
       v.currentTime = target;
       await tunggu(v, "seeked");
     }
-    const out = await session.run({ input: preprocess(v) });
-    hasil.push({ t: target, p: out.prob.data[0] });
+    hasil.push({ t: target, p: await nilaiVideo(v) });
     $("progres").style.width = ((i + 1) / total) * 100 + "%";
     $("progresTeks").textContent = "Memeriksa frame " + (i + 1) + " dari " + total + "…";
   }
@@ -759,7 +773,7 @@ btnV.addEventListener("click", async () => {
       $("jumlahV").textContent = kejadian.length;
       $("rinciV").textContent =
         lolos + " dari " + hasil.length + " frame melewati ambang " + koma(THRESHOLD, 2) +
-        ". Frame diperiksa tiap " + koma(langkah, 1) + " detik.";
+        ". Frame diperiksa tiap " + koma(langkah, 2) + " detik.";
       gambarGrafik();
       gambarMomen(kejadian);
       $("progresTeks").textContent = batal ? "Dihentikan. Menampilkan hasil sejauh ini." : "Selesai. " + hasil.length + " frame diperiksa.";
@@ -784,57 +798,95 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
 </script>
 <script>
 (() => {
-  const JEDA = 50;      // jeda antar pengecekan (ms)
-  const JENDELA = 20;   // rentang grafik (detik)
+  const JENDELA = 10;   // rentang grafik live (detik)
   const video = $("video");
-  let data = [];
-  let berjalan = false;
-  let tahanSampai = 0;  // peringatan ditahan agar sempat terbaca
+  let data = [], berjalan = false, tahanSampai = 0, bunyiTerakhir = 0, audio = null;
 
+  const gaya = document.createElement("style");
+  gaya.textContent =
+    "#pemutar{position:relative}" +
+    "#pemutar.awas{box-shadow:0 0 0 6px #e5483b;border-radius:18px}" +
+    "#spanduk{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#e5483b;color:#fff;padding:.3rem 1.2rem;border-radius:10px;font:700 1.6rem 'Barlow Condensed',sans-serif;white-space:nowrap;pointer-events:none}";
+  document.head.appendChild(gaya);
+
+  $("pemutar").insertAdjacentHTML("beforeend", '<div id="spanduk" hidden>⚠ AWAS POTHOLE</div>');
   const panel = document.createElement("div");
   panel.className = "grafik";
   panel.innerHTML =
-    '<div class="angka"><b id="liveAngka">–</b><span id="liveTeks">putar video untuk memulai</span></div>' +
-    '<canvas id="liveGrafik" height="180" style="display:block;width:100%;height:180px"></canvas>';
+    '<div class="angka"><b id="liveAngka">–</b><span id="liveTeks">pilih video untuk memulai</span></div>' +
+    '<canvas id="liveGrafik" height="160" style="display:block;width:100%;height:160px"></canvas>' +
+    '<label><input type="checkbox" id="suara" checked> Suara peringatan</label>';
   $("modeVideo").querySelectorAll(".lajur h2")[1].after(panel);
   const kanvas = $("liveGrafik");
 
+  // browser baru mengizinkan suara setelah ada klik
+  function siapkanAudio() {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+  }
+  document.addEventListener("pointerdown", siapkanAudio);
+
+  function bunyikan() {
+    if (!$("suara").checked || Date.now() - bunyiTerakhir < 1500) return;
+    bunyiTerakhir = Date.now();
+    siapkanAudio();
+    [0, 0.18, 0.36].forEach((jeda) => {
+      const osc = audio.createOscillator(), vol = audio.createGain();
+      osc.type = "square";
+      osc.frequency.value = 950;
+      vol.gain.value = 0.2;
+      osc.connect(vol).connect(audio.destination);
+      osc.start(audio.currentTime + jeda);
+      osc.stop(audio.currentTime + jeda + 0.12);
+    });
+    if (window.speechSynthesis) {
+      const ucap = new SpeechSynthesisUtterance("Awas, lubang");
+      ucap.lang = "id-ID";
+      speechSynthesis.speak(ucap);
+    }
+  }
+
+  function peringatan(aktif) {
+    $("spanduk").hidden = !aktif;
+    $("pemutar").classList.toggle("awas", aktif);
+  }
+
   function gambar() {
-    const W = kanvas.width = kanvas.clientWidth || 300;
-    const H = kanvas.height;
+    const W = kanvas.width = kanvas.clientWidth || 300, H = kanvas.height;
     const ctx = kanvas.getContext("2d");
     const akhir = Math.max(video.currentTime, JENDELA);
     const x = (t) => ((t - (akhir - JENDELA)) / JENDELA) * W;
     const y = (p) => 8 + (1 - p) * (H - 16);
-
     ctx.strokeStyle = "#f0b400";
     ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    ctx.moveTo(0, y(THRESHOLD));
-    ctx.lineTo(W, y(THRESHOLD));
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, y(THRESHOLD)); ctx.lineTo(W, y(THRESHOLD)); ctx.stroke();
     ctx.setLineDash([]);
-
     ctx.strokeStyle = "#f4f2ee";
     ctx.lineWidth = 2;
     ctx.beginPath();
     data.forEach((d, i) => ctx[i ? "lineTo" : "moveTo"](x(d.t), y(d.p)));
     ctx.stroke();
-
     ctx.fillStyle = "#f0b400";
     data.filter((d) => d.p >= THRESHOLD).forEach((d) => {
-      ctx.beginPath();
-      ctx.arc(x(d.t), y(d.p), 4, 0, 2 * Math.PI);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(x(d.t), y(d.p), 4, 0, 2 * Math.PI); ctx.fill();
     });
   }
 
   function reset() {
     data = [];
     tahanSampai = 0;
+    peringatan(false);
     $("liveAngka").textContent = "–";
-    $("liveTeks").textContent = "putar video untuk memulai";
     gambar();
+  }
+
+  // pakai hasil pindaian (tanpa jeda) kalau ada, kalau belum hitung langsung
+  async function skor(t) {
+    if (hasilVideo.length) {
+      const dekat = hasilVideo.filter((h) => h.t >= t - 0.2 && h.t <= t + 0.4);
+      return dekat.length ? Math.max(...dekat.map((h) => h.p)) : null;
+    }
+    return session ? nilaiVideo(video) : null;
   }
 
   async function putaran() {
@@ -842,29 +894,42 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
     berjalan = true;
     try {
       while (!video.paused && !video.ended) {
-        if (session && !sedangAnalisis && video.readyState >= 2) {
+        if (!sedangAnalisis && video.readyState >= 2) {
           const t = video.currentTime;
-          const out = await session.run({ input: preprocess(video) });
-          const p = out.prob.data[0];
-          const terakhir = data[data.length - 1];
-          if (terakhir && (t < terakhir.t || t - terakhir.t > 3)) data = [];
-          data.push({ t, p });
-          data = data.filter((d) => d.t >= t - JENDELA);
-          $("liveAngka").textContent = koma(p * 100, 1) + "%";
-          if (p >= THRESHOLD) tahanSampai = Date.now() + 2000;
-          $("liveTeks").textContent = Date.now() < tahanSampai ? "⚠ pothole terdeteksi" : "jalan normal";
-          gambar();
+          const p = await skor(t);
+          if (p !== null) {
+            const akhir = data[data.length - 1];
+            if (akhir && (t < akhir.t || t - akhir.t > 3)) data = [];
+            data.push({ t, p });
+            data = data.filter((d) => d.t >= t - JENDELA);
+            if (p >= THRESHOLD) { tahanSampai = Date.now() + 1200; bunyikan(); }
+            const awas = Date.now() < tahanSampai;
+            peringatan(awas);
+            $("liveAngka").textContent = koma(p * 100, 1) + "%";
+            $("liveTeks").textContent = awas ? "⚠ pothole terdeteksi" : "jalan normal";
+            gambar();
+          }
         }
-        await new Promise((r) => setTimeout(r, JEDA));
+        await new Promise((r) => setTimeout(r, 80));
       }
     } finally {
       berjalan = false;
+      peringatan(false);
     }
   }
 
   video.addEventListener("playing", putaran);
   video.addEventListener("emptied", reset);
+  video.addEventListener("seeked", () => { data = []; });
   btnV.addEventListener("click", () => video.pause());
+  // pindai otomatis begitu video dipilih
+  video.addEventListener("loadedmetadata", () => {
+    $("liveTeks").textContent = "memindai dulu, tunggu sampai selesai";
+    if (session && !sedangAnalisis) btnV.click();
+  });
+  new MutationObserver(() => {
+    if (btnV.textContent === "Analisis video" && hasilVideo.length) $("liveTeks").textContent = "siap, tekan play";
+  }).observe(btnV, { childList: true });
 })();
 </script>
 </body>

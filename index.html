@@ -369,6 +369,8 @@ header p {
 
 <script>
 const SIZE = 224;
+const ROI_ATAS = 0.45;   // batas atas area jalan (0 = paling atas)
+const ROI_BAWAH = 0.75;  // batas bawah area jalan (1 = paling bawah)
 const MAKS_FRAME = 300;
 let THRESHOLD = 0.89;
 let session = null;
@@ -436,7 +438,13 @@ function preprocess(sumber) {
   c.height = SIZE;
   const ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(sumber, 0, 0, SIZE, SIZE);
+  if (sumber instanceof HTMLVideoElement) {
+    // hanya area jalan: buang langit dan kap mobil
+    const W = sumber.videoWidth, H = sumber.videoHeight;
+    ctx.drawImage(sumber, 0, H * ROI_ATAS, W, H * (ROI_BAWAH - ROI_ATAS), 0, 0, SIZE, SIZE);
+  } else {
+    ctx.drawImage(sumber, 0, 0, SIZE, SIZE);
+  }
   const px = ctx.getImageData(0, 0, SIZE, SIZE).data;
   const data = new Float32Array(SIZE * SIZE * 3);
   for (let i = 0; i < SIZE * SIZE; i++) {

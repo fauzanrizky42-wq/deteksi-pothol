@@ -813,7 +813,7 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
   const panel = document.createElement("div");
   panel.className = "grafik";
   panel.innerHTML =
-    '<div class="angka"><b id="liveAngka">–</b><span id="liveTeks">pilih video untuk memulai</span></div>' +
+    '<div class="angka"><b id="liveAngka">–</b><span id="liveTeks">pilih video, lalu tekan play</span></div>' +
     '<canvas id="liveGrafik" height="160" style="display:block;width:100%;height:160px"></canvas>' +
     '<label><input type="checkbox" id="suara" checked> Suara peringatan</label>';
   $("modeVideo").querySelectorAll(".lajur h2")[1].after(panel);
@@ -880,12 +880,8 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
     gambar();
   }
 
-  // pakai hasil pindaian (tanpa jeda) kalau ada, kalau belum hitung langsung
-  async function skor(t) {
-    if (hasilVideo.length) {
-      const dekat = hasilVideo.filter((h) => h.t >= t - 0.2 && h.t <= t + 0.4);
-      return dekat.length ? Math.max(...dekat.map((h) => h.p)) : null;
-    }
+  // selalu dihitung langsung dari frame yang sedang tampil
+  async function skor() {
     return session ? nilaiVideo(video) : null;
   }
 
@@ -896,7 +892,7 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
       while (!video.paused && !video.ended) {
         if (!sedangAnalisis && video.readyState >= 2) {
           const t = video.currentTime;
-          const p = await skor(t);
+          const p = await skor();
           if (p !== null) {
             const akhir = data[data.length - 1];
             if (akhir && (t < akhir.t || t - akhir.t > 3)) data = [];
@@ -922,14 +918,9 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
   video.addEventListener("emptied", reset);
   video.addEventListener("seeked", () => { data = []; });
   btnV.addEventListener("click", () => video.pause());
-  // pindai otomatis begitu video dipilih
   video.addEventListener("loadedmetadata", () => {
-    $("liveTeks").textContent = "memindai dulu, tunggu sampai selesai";
-    if (session && !sedangAnalisis) btnV.click();
+    $("liveTeks").textContent = "tekan play";
   });
-  new MutationObserver(() => {
-    if (btnV.textContent === "Analisis video" && hasilVideo.length) $("liveTeks").textContent = "siap, tekan play";
-  }).observe(btnV, { childList: true });
 })();
 </script>
 </body>

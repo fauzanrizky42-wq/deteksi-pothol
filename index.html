@@ -335,6 +335,7 @@ header p {
       <div class="opsi">
         <span>Periksa satu frame tiap</span>
         <select id="langkah">
+          <option value="0.25">0,25 detik</option>
           <option value="0.5">0,5 detik</option>
           <option value="1" selected>1 detik</option>
           <option value="2">2 detik</option>
@@ -783,11 +784,12 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
 </script>
 <script>
 (() => {
-  const JEDA = 300;     // jeda antar pengecekan (ms)
+  const JEDA = 50;      // jeda antar pengecekan (ms)
   const JENDELA = 20;   // rentang grafik (detik)
   const video = $("video");
   let data = [];
   let berjalan = false;
+  let tahanSampai = 0;  // peringatan ditahan agar sempat terbaca
 
   const panel = document.createElement("div");
   panel.className = "grafik";
@@ -829,6 +831,7 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
 
   function reset() {
     data = [];
+    tahanSampai = 0;
     $("liveAngka").textContent = "–";
     $("liveTeks").textContent = "putar video untuk memulai";
     gambar();
@@ -848,7 +851,8 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
           data.push({ t, p });
           data = data.filter((d) => d.t >= t - JENDELA);
           $("liveAngka").textContent = koma(p * 100, 1) + "%";
-          $("liveTeks").textContent = p >= THRESHOLD ? "pothole terdeteksi" : "jalan normal";
+          if (p >= THRESHOLD) tahanSampai = Date.now() + 2000;
+          $("liveTeks").textContent = Date.now() < tahanSampai ? "⚠ pothole terdeteksi" : "jalan normal";
           gambar();
         }
         await new Promise((r) => setTimeout(r, JEDA));

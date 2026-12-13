@@ -786,7 +786,7 @@ init().catch((err) => setStatus("gagal", "Gagal memuat model: " + err.message));
   panel.innerHTML =
     '<div class="angka"><b id="liveAngka">–</b><span id="liveTeks">putar video untuk memulai</span></div>' +
     '<canvas id="liveGrafik" height="180" style="display:block;width:100%;height:180px"></canvas>';
-  $("pemutar").appendChild(panel);
+  $("modeVideo").querySelectorAll(".lajur h2")[1].after(panel);
   const kanvas = $("liveGrafik");
 
   function gambar() {

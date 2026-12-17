@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deteksi Pothole</title>
+<title>Aspal.in AI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -257,12 +257,16 @@ header p {
 @media (prefers-reduced-motion: reduce) {
   .isi, .dropzone { transition: none; }
 }
+.logo { display: flex; align-items: center; gap: 0; }
+.logo .nama { background: #3a3d42; color: #f0c93a; padding: .05em .3em; border-radius: .15em; }
+.logo .kerucut { flex: none; width: .55em; height: .85em; margin: 0 -.1em 0 .12em; align-self: center; }
+.logo .ai { background: #3f5f2a; color: #fff; padding: .05em .3em; border-radius: .15em; font-size: .75em; align-self: flex-end; }
 </style>
 </head>
 <body>
 <div class="halaman">
   <header>
-    <h1>Deteksi Pothole</h1>
+    <h1 class="logo"><span class="nama">Aspal.in</span><svg class="kerucut" viewBox="0 0 40 60" width="34" height="52" aria-hidden="true"><path d="M20 2 34 46H6Z" fill="#f26b1d"/><path d="M15.5 17h9l2 9h-13Z" fill="#fff"/><path d="M11 33h18l2 8H9Z" fill="#fff"/><rect x="2" y="46" width="36" height="9" rx="2" fill="#f26b1d"/></svg><span class="ai">AI</span></h1>
     <p>Unggah foto atau video jalan. Model CNN menilai apakah jalannya normal atau berlubang, lalu menandai area dan momen yang paling memengaruhi keputusannya.</p>
     <span class="status" id="status" data-state="muat">Memuat model…</span>
   </header>
